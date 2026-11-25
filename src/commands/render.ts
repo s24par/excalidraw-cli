@@ -41,7 +41,13 @@ function withBrowserOptions(command: Command) {
         "EXCALIDRAW_FONTS_URL",
       ),
     )
-    .option("--timeout <ms>", "browser startup and render deadline; default 30000 ms");
+    .option("--timeout <ms>", "browser startup and render deadline; default 30000 ms")
+    .option(
+      "--custom-font <name=file>",
+      "custom font mapping: Family=/path/to/font.woff2; repeat or comma-separate; families come from the font registry",
+      (value: string, previous: string[]) => [...previous, value],
+      [] as string[],
+    );
 }
 
 function withImageOptions(command: Command) {

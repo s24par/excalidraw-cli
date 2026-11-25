@@ -66,6 +66,57 @@ source = source.replace(FACE, (face, variable, range) => {
 });
 expect("Xiaolai faces", xiaolaiFaces, countFamily("Xiaolai"));
 
+// The generated bundle does not export Fonts.register(), so locally registered families are
+// rewritten into the source here, next to the other build-time font substitutions. The families
+// come from the registry named by EXCALIDRAW_FONT_REGISTRY; no registry keeps upstream behavior.
+function replaceOnce(what, from, to) {
+  expect(what, source.split(from).length - 1, 1);
+  source = source.replace(from, to);
+}
+const registryPath = process.env.EXCALIDRAW_FONT_REGISTRY;
+if (registryPath) {
+  const registry = JSON.parse(await readFile(registryPath, "utf8"));
+  const families = registry.families ?? [];
+  const ids = new Set();
+  for (const family of families) {
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(family.name)) {
+      throw new Error(`Invalid font family name: ${family.name}; use a CSS identifier`);
+    }
+    if (!Number.isInteger(family.familyId) || family.familyId < 11 || ids.has(family.familyId)) {
+      throw new Error(`Invalid or duplicate font family id: ${family.familyId}`);
+    }
+    ids.add(family.familyId);
+  }
+  const names = families.map((family) => `"${family.name}":${family.familyId}`).join(",");
+  const metrics = families
+    .map(
+      (family) =>
+        `[NA["${family.name}"]]:{metrics:{unitsPerEm:${family.metrics.unitsPerEm},ascender:${family.metrics.ascender},descender:${family.metrics.descender},lineHeight:${family.metrics.lineHeight}}}`,
+    )
+    .join(",");
+  const registrations = families
+    .map(
+      (family) =>
+        `g("${family.name}",{uri:"${ORIGIN}/custom-fonts/${family.name}.woff2",descriptors:{unicodeRange:"U+0-10FFFF"}})`,
+    )
+    .join(",");
+  replaceOnce("font family id slot", `Assistant:10},cc="sans-serif"`, `Assistant:10${names ? `,${names}` : ""}},cc="sans-serif"`);
+  if (metrics) {
+    replaceOnce(
+      "font metrics slot",
+      `[NA.Excalifont]:{metrics:{unitsPerEm:1e3,ascender:886,descender:-374,lineHeight:1.25}}`,
+      `[NA.Excalifont]:{metrics:{unitsPerEm:1e3,ascender:886,descender:-374,lineHeight:1.25}},${metrics}`,
+    );
+  }
+  if (registrations) {
+    replaceOnce(
+      "font registration call",
+      `g("Virgil",...a0),g(LB,...gS),g(UB,...Ih),A._initialized`,
+      `g("Virgil",...a0),g(LB,...gS),g(UB,...Ih),${registrations},A._initialized`,
+    );
+  }
+}
+
 const dist = new URL("../dist/", import.meta.url);
 await mkdir(new URL("fonts/", dist), { recursive: true });
 const remote = {};

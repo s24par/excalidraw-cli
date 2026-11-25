@@ -7,6 +7,7 @@ import { createFontLoader } from "./fonts.js";
 import { PROXY_VARIABLE } from "./http.js";
 import { convertMermaidInBrowser } from "./mermaid-page.js";
 import { renderInBrowser, waitForEveryFontFace } from "./render-page.js";
+import { loadFontRegistry, parseCustomFonts } from "./custom-fonts.js";
 
 import type { Page, Route } from "playwright-core";
 import type { ImageOptions } from "./schemas.js";
@@ -135,7 +136,13 @@ function describeLaunchError(error: unknown) {
   ].join("\n");
 }
 
-type BrowserOptions = Pick<ImageOptions, "browserPath" | "timeout" | "fontsUrl">;
+type BrowserOptions = Pick<ImageOptions, "browserPath" | "timeout" | "fontsUrl" | "customFont">;
+
+function customFontsFor(options: Pick<ImageOptions, "customFont">) {
+  if (!options.customFont?.length) return { fonts: [] as ReturnType<typeof parseCustomFonts>, registry: undefined };
+  const registry = loadFontRegistry();
+  return { fonts: parseCustomFonts(options.customFont, registry), registry };
+}
 
 /** What `fn` gets from withRenderPage: the page, and a way to give the next step a full timeout. */
 type RenderPage = { page: Page; restartDeadline: () => void };
@@ -202,6 +209,8 @@ async function withRenderPage<T>(options: BrowserOptions, fn: (context: RenderPa
       );
     });
   // Requests are answered in memory: the renderer and converter, their files, and fonts.
+  // The renderer bundle requests the registered family from this fixed origin path.
+  const [customFont] = customFontsFor(options).fonts;
   const serve = async (route: Route) => {
     const url = new URL(route.request().url());
     const file = files(url.pathname);
@@ -224,6 +233,13 @@ async function withRenderPage<T>(options: BrowserOptions, fn: (context: RenderPa
       await (body ? route.fulfill({ contentType: file.contentType, body }) : route.abort()).catch(
         () => undefined,
       );
+    } else if (customFont && url.pathname === `/custom-fonts/${customFont.name}.woff2`) {
+      // Served from the file the caller passed; the renderer registers this URL as a font face.
+      const body = await readFile(customFont.file).catch((error: NodeJS.ErrnoException) => {
+        fail(new Error(`Could not read custom font ${customFont.file} (${error.code ?? error.message}).`));
+        return undefined;
+      });
+      await (body ? route.fulfill({ contentType: "font/woff2", body }) : route.abort()).catch(() => undefined);
     } else if (FONT_PATH.test(url.pathname)) {
       // The browser only requests the fonts the scene's text needs. A missing font makes it
       // fall back to the next family. Errors after a timeout closed the page are moot.
@@ -322,6 +338,13 @@ export async function renderScene(
   onImage: (image: RenderedImage, index: number, count: number) => Promise<void>,
 ) {
   const scene = prepareScene(input);
+  const { fonts: customFonts, registry } = customFontsFor(options);
+  if (customFonts.length > 0) {
+    const familyId = registry!.families.find((family) => family.name === customFonts[0].name)!.familyId;
+    scene.elements = scene.elements.map((element) =>
+      element.type === "text" && !element.isDeleted ? { ...element, fontFamily: familyId } : element
+    );
+  }
   const frames = options.allFrames
     ? orderedFrames(scene)
     : [options.frameId === undefined ? null : findFrame(scene, options.frameId)];

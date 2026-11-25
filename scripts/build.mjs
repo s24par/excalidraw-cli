@@ -3,7 +3,7 @@
 import { build } from "esbuild";
 
 await build({
-  entryPoints: ["src/main.ts"],
+  entryPoints: ["src/main.ts", "src/custom-fonts.ts"],
   outdir: "dist",
   bundle: true,
   // Keeps `import("../render.js")` lazy: without chunks, esbuild hoists the playwright-core import to

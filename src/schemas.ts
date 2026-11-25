@@ -87,6 +87,10 @@ const ImageOptionsSchema = z.object({
   maxHeight: z.coerce.number().int().min(1).max(16384).default(16384),
   theme: z.enum(["light", "dark"]).optional(),
   transparent: z.boolean().default(false),
+  customFont: z.preprocess(
+    (value) => (Array.isArray(value) && value.length === 0 ? undefined : value),
+    z.array(z.string().min(1)).optional(),
+  ),
   browserPath: z.preprocess(
     emptyToUndefined,
     z.string().min(1).optional(),
