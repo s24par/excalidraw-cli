@@ -2,6 +2,9 @@
 // Deterministic probe for a registered custom font. Usage:
 //   FORK_DIR=<fork root> node scripts/verify-font-load.mjs <font.woff2> <family> <familyId> [fixture.excalidraw]
 // Exits non-zero unless the FontFace reaches `loaded` and its .woff2 URL is requested.
+// Fixtures with element skeletons must be converted to full elements first
+// (`excalidraw-cli render <fixture> --format excalidraw`), or the probe exits
+// with a `skeleton-fixture` error instead of a misleading `unloaded`.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -25,6 +28,20 @@ const scene = fixture ? JSON.parse(await readFile(fixture, "utf8")) : {
     containerId: null, autoResize: true, isDeleted: false, version: 1, versionNonce: 1,
   }], appState: { viewBackgroundColor: "#ffffff" }, files: {},
 };
+
+const elements = scene.elements ?? [];
+const skeletonCount = elements.filter(
+  (el) => typeof el?.id !== "string" || ["tempId", "label", "start", "end"].some((field) => field in el),
+).length;
+const textCount = elements.filter((el) => el?.type === "text").length;
+if (skeletonCount > 0 || textCount === 0) {
+  const reason = skeletonCount > 0 ? "skeleton-fixture" : "no-text-elements";
+  const hint = skeletonCount > 0
+    ? `fixture has ${skeletonCount} skeleton element(s) and no rendered text; convert first: excalidraw-cli render <fixture> --format excalidraw --out converted.excalidraw --custom-font ${family}=${fontPath}`
+    : "fixture has no text elements; nothing can trigger the custom font load";
+  console.log(JSON.stringify({ family, id, ok: false, error: reason, hint }, null, 2));
+  process.exit(1);
+}
 
 const origin = "http://excalidraw-renderer.local";
 const requested = [];

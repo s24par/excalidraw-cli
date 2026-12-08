@@ -1,7 +1,7 @@
 ---
 name: excalidraw-custom-font-render
 description: Author/render Excalidraw SVG/PNG offline with custom fonts.
-version: 0.2.0
+version: 0.3.2
 author: Hermes Agent
 license: MIT
 dependencies: []
@@ -16,45 +16,54 @@ metadata:
 
 Render `.excalidraw` JSON to PNG/SVG **offline** with an explicitly registered font, and convert source TTF/OTF files into WOFF2 for browser delivery.
 
-This skill owns scene authoring guidance (`references/scene-authoring.md`), the fork CLI, the font registry, font assets, and verification. Do not modify the bundled `excalidraw` skill; disable it via `skills.disabled` when this skill replaces it. Deploy this skill as a profile-local copy only to profiles that need offline custom-font rendering.
+This skill owns scene-authoring guidance (`references/scene-authoring.md`), verification scripts, and the procedure below. The CLI and the font registry are **user-installed machine-level resources**; this skill never clones or builds anything at render time. Setup is the user's responsibility (the `excalidraw-cli` repo's `install.sh` / `add-font.sh`); when the prerequisites are missing, stop and tell the user exactly which setup step is needed. Do not modify the bundled `excalidraw` skill; disable it via `skills.disabled` when this skill replaces it. Deploy this skill as a profile-local copy only to profiles that need offline custom-font rendering.
 
 ## When to use
 
 - A scene must be exported to SVG or PNG with no network at render time.
 - The text must use a font that is **not** in Excalidraw's built-in list; the font is chosen explicitly by the caller.
 - A source TTF/OTF must be converted to WOFF2 before use.
-- The input need not be a finished `.excalidraw` file: the fork's `mermaid` (Mermaid definition), `diagram` (JSON node/edge spec) and element-skeleton inputs to `render`, plus the `check` layout gate, all honor the same `--custom-font` — the selected family is used both for drawing and for the text measurement that drives their layout.
+- The input need not be a finished `.excalidraw` file: the `excalidraw-cli` command's `mermaid` (Mermaid definition), `diagram` (JSON node/edge spec) and element-skeleton inputs to `render`, plus the `check` layout gate, all honor the same `--custom-font` — the selected family is used both for drawing and for the text measurement that drives their layout.
 
-No concrete font, family ID, path, or fork checkout is baked into the workflow. `assets/fonts/registry.json` and `config.example.yaml` are the sources of truth; `assets/fonts/` currently contains one example (`Tegaki851`, the 851tegakizatsu handwriting font) with its provenance and licence note. Add or remove fonts through the registry, and acquire the fork through the configured git remote — a new font or machine must not require editing SKILL.md or source code.
+No concrete font, family ID, or machine path is baked into the workflow. Registered families live in the user-level registry `${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/registry.json` — read it to learn which families exist and where their WOFF2 files are. This deployment currently registers `Font851tegakizatsu` (the 851tegakizatsu handwriting font) as family 11 in that registry. Adding a font or a machine must not require editing SKILL.md or source code: font registration is a user-side `add-font.sh` operation (see "Font registry").
 
 ## Layout
 
 ```
-assets/fonts/registry.json                 # source of truth: registered families and metrics
-assets/fonts/*.woff2                       # converted browser-ready fonts
-assets/fonts/<name>.source.md              # provenance and licence per font
-scripts/convert-font.py                   # TTF/OTF -> WOFF2
-scripts/setup-fork.sh                      # clone/build the fork from a git remote
+scripts/convert-font.py                   # TTF/OTF -> WOFF2 (used by add-font.sh; usable standalone)
 scripts/verify-font-load.mjs               # browser probe: FontFace status + .woff2 request
 scripts/validate-scene.py                   # scene geometry/label quality gate (run before render)
 config.example.yaml                        # documented environment variables
 references/font-registration-and-verification.md
+references/scene-authoring.md
 ```
 
-## Fork acquisition
+User-level resources this skill reads (installed by the user, never created by the skill):
 
-The fork must come from a git remote (preferably the user's own fork of `excalidraw/cli`), not from a machine-local path assumed by this skill.
+```
+~/.local/bin/excalidraw-cli                # wrapper: sets EXCALIDRAW_FONT_REGISTRY, fingerprint-checks it
+${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/app       # installed CLI app (dist/, node_modules/)
+${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/    # registry.json, *.woff2, *.source.md
+```
 
-1. Copy the values from `config.example.yaml` into the environment before calling `scripts/setup-fork.sh`: `EXCALIDRAW_FORK_REPO`, optionally `EXCALIDRAW_FORK_BRANCH` (default `master`, the pushed remote branch) and `EXCALIDRAW_FORK_DIR` (default `$XDG_CACHE_HOME/hermes/excalidraw-cli-fork`). The skill instructs the agent to export them in the same shell command that runs the script.
-2. Run `scripts/setup-fork.sh`. It clones the repo if absent, installs dependencies, and builds with `EXCALIDRAW_FONT_REGISTRY` pointing at this skill's registry. It prints the fork directory.
-3. A local checkout is only an explicit development override via `EXCALIDRAW_FORK_DIR`; never treat a fixed absolute path as the install location.
-4. The current user's fork is `git@github.com:s24par/excalidraw-cli.git`; `~/.ssh/config` on this host already selects the dedicated GitHub key. If no repo is configured, stop and ask the user. The official upstream CLI cannot register arbitrary fonts.
-5. Before calling a checkout a fork, verify divergence with `git rev-list --count origin/master..HEAD` and `git status --short`; a dirty tree with no commits is a local patch, not a fork. Add the user's fork remote, but push only when explicitly asked and to the branch they name.
-6. Authenticate with a host-specific SSH key registered on the user's GitHub account; do not copy a private key between machines. Prefer SSH when the user has configured it.
+## Prerequisites (user-side setup — verify, never perform)
+
+The `excalidraw-cli` command must already be installed by the user from their `s24par/excalidraw-cli` checkout (`./install.sh`, then `./add-font.sh` per font). The agent only verifies:
+
+```sh
+command -v excalidraw-cli
+excalidraw-cli render --help | grep -- --custom-font   # fork build proof; upstream CLI has no such option
+test -f "${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/registry.json"
+```
+
+1. If the command is missing or has no `--custom-font`, stop and tell the user to run `./install.sh` in their `excalidraw-cli` checkout. Do not clone, install, or build the fork from the agent session — the official upstream CLI cannot register arbitrary fonts, and a silently built copy would drift from the user's managed install.
+2. The wrapper (`~/.local/bin/excalidraw-cli`) defaults `EXCALIDRAW_FONT_REGISTRY` to the user-level registry and, whenever `--custom-font` is used, verifies its SHA-256 against the fingerprint baked into the installed renderer (`app/dist/.font-registry.sha256`). A mismatch error means the registry changed without a rebuild: ask the user to re-register/rebuild via `add-font.sh` (or reinstall). Never edit the registry, the installed app, or `dist/` by hand, and never point `EXCALIDRAW_FONT_REGISTRY` at a skill-local registry — the fingerprint check will (correctly) reject it.
+3. Updates are user-side too: `install.sh` refuses to overwrite an existing install, so a reinstall means the user removes the old app/wrapper first. The agent does not do this.
+4. Before calling a checkout a fork, verify divergence with `git rev-list --count origin/master..HEAD` and `git status --short`; a dirty tree with no commits is a local patch, not a fork. Push only when explicitly asked and to the branch the user names.
 
 ## Font registry
 
-`assets/fonts/registry.json` holds a `families` array. Each entry has:
+The user-level `registry.json` (path above) holds a `families` array. Each entry has:
 
 | field | meaning |
 |---|---|
@@ -65,21 +74,21 @@ The fork must come from a git remote (preferably the user's own fork of `excalid
 | `file` | WOFF2 filename relative to the registry |
 | `notice` | optional provenance/licence filename relative to the registry |
 
-To add a font: run `scripts/convert-font.py SOURCE.ttf assets/fonts/<name>.woff2`, use the printed metrics and hashes, add a registry entry, write the notice file, then rebuild the fork. No source code edit is needed for a new font.
+To add a font, the **user** runs `./add-font.sh --source FONT --name NAME --family-id ID --line-height NUMBER --notice FILE` from their `excalidraw-cli` checkout. It converts TTF/OTF sources (via `scripts/convert-font.py`), appends the registry entry, rebuilds the renderer with the new registry baked in, and updates the fingerprint — atomically. The agent never edits the registry; if the requested family is not registered, stop and ask the user to register it.
 
 ## Procedure
 
-1. Load this skill. Author or edit the `.excalidraw` JSON scene using `references/scene-authoring.md` before rendering — prefer element skeletons (`label`, `start`, `end`), which the fork converts in the browser; write full elements only when editing existing ones. Do not rely on the disabled bundled `excalidraw` skill.
-2. Ensure the fork is available via `scripts/setup-fork.sh`.
-3. Set `EXCALIDRAW_FONT_REGISTRY` to this skill's `assets/fonts/registry.json` in the render shell. Export it in the same command as the render call; process-local exports do not reach later commands.
+1. Load this skill. Author or edit the `.excalidraw` JSON scene using `references/scene-authoring.md` before rendering — prefer element skeletons (`label`, `start`, `end`), which the CLI converts in the browser; write full elements only when editing existing ones. Do not rely on the disabled bundled `excalidraw` skill.
+2. Verify the prerequisites above (command present, fork build, registry present, requested family listed in the user registry). If anything is missing, stop with the exact user-side setup step. Do not export `EXCALIDRAW_FONT_REGISTRY` yourself — the wrapper defaults it; only set it when the user intentionally uses a non-default registry.
+3. Resolve the font file from the registry entry (`<fonts dir>/<file>`) and pass it explicitly: `--custom-font Family=/path/to/font.woff2`.
 4. Before export, normalize hand-written full-element arrows: Excalidraw validates arrow `width` and `height` as non-negative. Preserve direction in `[dx, dy]` points and set dimensions to absolute endpoint differences. Skeleton arrows need none of this; their geometry is derived from `points`.
-5. Gate the scene before the final render. Run `python3 <skill>/scripts/validate-scene.py scene.excalidraw --strict` when it contains hand-written full elements, and fix every error and warning: the static gate catches negative dimensions, arrows whose endpoints leave the scene (the usual flip after abs-normalizing a negative `dx`), arrows that point at nothing, and free text overlapping a box. Also run `<fork>/dist/main.js check scene.excalidraw --custom-font Family=/path/to/font.woff2`, which measures text in the browser with the selected font and reports text that doesn't fit, overlaps and unattached arrows. A render can succeed while the diagram is illegible.
-6. Render with `<fork>/dist/main.js render scene.excalidraw --out out.png --scale 2 --custom-font Family=/path/to/font.woff2`. Only one family can be selected per render — every text element is rendered with it, and a second `--custom-font` entry is an error. The same flag works on `mermaid`, `diagram` and `check`, where the family is also used to measure labels before layout. Keep the proxy pointed at a dead port, set `EXCALIDRAW_FONTS_URL=none` and `EXCALIDRAW_NO_UPDATE_NOTIFIER=1`, and point `--fonts-url` at a local `@excalidraw/excalidraw` `dist/prod` copy when CJK fallback fonts are needed.
-7. Verify with the recipe in `references/font-registration-and-verification.md`:  the FontFace must reach `loaded`, the `.woff2` URL must be requested, the PNG hashes must differ, and the SVG must contain a data-URI `@font-face` for the family. Hash and SVG checks alone are not sufficient. Inspect the image for Japanese, Latin, symbols, and one unsupported character. Also inspect arrow direction and label placement: a render can be technically correct and still be an illegible diagram when normalized arrows point away from their target or labels overlap box text.
+5. Gate the scene before the final render. Run `python3 <skill>/scripts/validate-scene.py scene.excalidraw --strict` — skeleton elements are detected, skipped, and counted in its summary (the browser `check` covers them), while hand-written full elements get the static checks — and fix every error and warning: the static gate catches negative dimensions, arrows whose endpoints leave the scene (the usual flip after abs-normalizing a negative `dx`), arrows that point at nothing, and free text overlapping a box. Also run `excalidraw-cli check scene.excalidraw --custom-font Family=/path/to/font.woff2 --strict`, which measures text in the browser with the selected font and reports text that doesn't fit, overlaps and unattached arrows (`--strict` makes warnings fail the gate too; `check_incomplete` findings are exempt by design). A render can succeed while the diagram is illegible.
+6. Render with `excalidraw-cli render scene.excalidraw --out out.png --scale 2 --custom-font Family=/path/to/font.woff2`. Only one family can be selected per render — every text element is rendered with it, and a second `--custom-font` entry is an error. The same flag works on `mermaid`, `diagram` and `check`, where the family is also used to measure labels before layout. Keep the proxy pointed at a dead port, set `EXCALIDRAW_FONTS_URL=none` and `EXCALIDRAW_NO_UPDATE_NOTIFIER=1`, and point `--fonts-url` at a local `@excalidraw/excalidraw` `dist/prod` copy when CJK fallback fonts are needed.
+7. Verify with the recipe in `references/font-registration-and-verification.md` (for skeleton scenes, probe the CLI-converted full-element file): the FontFace must reach `loaded`, the `.woff2` URL must be requested, the PNG hashes must differ, and the SVG must contain its `@font-face` for the family. Hash and SVG checks alone are not sufficient. Inspect the image for Japanese, Latin, symbols, and one unsupported character. Also inspect arrow count, direction, label placement, and source-to-export topology: a render can be technically identical to its SVG and still omit an arrowhead or contain a semantically obsolete Excalidraw source.
 
 ## Licence
 
-Licence terms belong to each font, not to this skill. Keep every bundled WOFF2 next to its notice file. For the bundled example, see `assets/fonts/Tegaki851.source.md`. Bundle only WOFF2, never the source TTF.
+Licence terms belong to each font, not to this skill. Fonts are user-registered, not bundled with this skill: each registered WOFF2 sits next to its `<name>.source.md` provenance/licence notice in the user fonts directory (e.g. `Font851tegakizatsu.source.md`). Register only WOFF2, never the source TTF.
 
 ## Pitfalls
 
@@ -88,11 +97,12 @@ Licence terms belong to each font, not to this skill. Keep every bundled WOFF2 n
 - `fontFamily: 999` is the `monospace` sentinel, not a custom font; unknown IDs fall back to `Segoe UI Emoji`.
 - Commander camelCases `--custom-font` to `customFont`; a schema keyed `customFonts` silently strips the option.
 - Serve WOFF2 bytes at a `.woff2` URL; the face format is inferred from the URL extension.
-- A CSS identifier may not start with a digit. `851tegakizatsu` is accepted only as an alias; the bundled example registers as `Tegaki851`.
+- A CSS identifier may not start with a digit. `851tegakizatsu` cannot be a family name; the registered example uses the letter-leading `Font851tegakizatsu`.
 - A PNG hash change alone is not proof: metrics and line-height also change it. Confirm the face loads and inspect the SVG payload.
 - Excalidraw rejects signed arrow dimensions even if the endpoint points are valid — for hand-written full elements only; skeleton arrows derive their geometry from `points` and avoid this. Normalize with `x = min(x1, x2)`, `y = min(y1, y2)`, `width = abs(dx)`, `height = abs(dy)`, and `points = [[x1-x, y1-y], [x2-x, y2-y]]`; replacing a negative point with `width` flips the arrow and can send it off-canvas. Keep arrow labels clear of box text.
 - Report the PNG, SVG, and source `.excalidraw` paths or file links explicitly in the final response; do not make the user infer or search for artifacts.
-- Do not hardcode a clone branch taken from a local checkout. Confirm the branch exists on the remote with `git ls-remote --heads <repo>` before making it the default; a local working branch may never have been pushed.
+- When an editable `.excalidraw` source, SVG, and PNG exist, verify their diagram topology together: labels, branches, arrow endpoints, and direction must describe the same flow. A visually matching filename is not evidence that the editable source has been updated.
+- The registry is fingerprinted against the installed renderer build, and the wrapper enforces it. Editing the registry or the installed app by hand desynchronizes them; registration and rebuilds belong to the user's `add-font.sh` / `install.sh`.
 
 ## References
 

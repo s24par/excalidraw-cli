@@ -1,6 +1,6 @@
 # Excalidraw scene authoring (minimal, self-contained)
 
-Do not depend on the disabled bundled `excalidraw` skill. Use this file when authoring or editing the `.excalidraw` JSON scene before rendering with this skill's fork CLI.
+Do not depend on the disabled bundled `excalidraw` skill. Use this file when authoring or editing the `.excalidraw` JSON scene before rendering with the user-installed `excalidraw-cli` command.
 
 ## Prefer element skeletons
 
@@ -46,7 +46,7 @@ Excalidraw applies these defaults on load: `strokeColor` `#1e1e1e`, `backgroundC
 
 ## Fonts
 
-`fontFamily` is numeric. Built-ins: `1` Virgil, `2` Helvetica, `3` Cascadia, `5` Excalifont, `6` Nunito, `7` Lilita One, `8` Comic Shanns, `9` Liberation Sans, `10` Assistant. `4` is the Obsidian plugin's Local Font and is not portable. Custom families are declared in `assets/fonts/registry.json`; this deployment registers `Tegaki851` as `11`. When `--custom-font` is passed, every text element is rendered with the selected family regardless of its `fontFamily` value.
+`fontFamily` is numeric. Built-ins: `1` Virgil, `2` Helvetica, `3` Cascadia, `5` Excalifont, `6` Nunito, `7` Lilita One, `8` Comic Shanns, `9` Liberation Sans, `10` Assistant. `4` is the Obsidian plugin's Local Font and is not portable. Custom families are declared in the user-level registry `${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/registry.json`; this deployment registers `Font851tegakizatsu` as `11`. When `--custom-font` is passed, every text element is rendered with the selected family regardless of its `fontFamily` value.
 
 ## Layout quality
 
@@ -54,5 +54,5 @@ Minimum `fontSize`: 16 body, 20 title, 14 secondary only. Minimum labeled shape:
 
 Gate the result twice, with complementary tools:
 
-1. `python3 <skill>/scripts/validate-scene.py scene.excalidraw --strict` — offline static checks on hand-written full elements: negative dimensions, flipped or dangling arrows, text overlapping boxes. Skeleton-only input mostly cannot produce these, but the gate is cheap; run it when the scene contains full elements.
-2. `<fork>/dist/main.js check scene.excalidraw --custom-font Family=/path/font.woff2` — the fork measures text in the browser with the actual font and reports what the Excalidraw+ MCP would: text that doesn't fit its shape, arrows through shapes or over each other, overlapping labels, unattached arrow ends. Fix every finding before the final render.
+1. `python3 <skill>/scripts/validate-scene.py scene.excalidraw --strict` — offline static checks on hand-written full elements: negative dimensions, flipped or dangling arrows, text overlapping boxes. Skeleton-only input mostly cannot produce these; the script detects skeletons, skips them, and counts them in its summary, so run it on any scene — it statically checks the full elements present.
+2. `excalidraw-cli check scene.excalidraw --custom-font Family=/path/font.woff2 --strict` — the CLI measures text in the browser with the actual font and reports what the Excalidraw+ MCP would: text that doesn't fit its shape, arrows through shapes or over each other, overlapping labels, unattached arrow ends. Fix every finding before the final render.

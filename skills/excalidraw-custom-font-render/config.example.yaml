@@ -1,17 +1,19 @@
-# Copy these values into the environment before running scripts/setup-fork.sh.
-# The skill never hardcodes a machine-local checkout path.
+# User-side setup lives in the excalidraw-cli checkout (install.sh / add-font.sh).
+# This skill only verifies the result; it never installs or builds anything.
+#
+# Installed layout after ./install.sh:
+#   ~/.local/bin/excalidraw-cli                              wrapper command (on PATH)
+#   ${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/app        installed app (dist/, node_modules/)
+#   ${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/     registry.json + *.woff2 + *.source.md
 
-# Required: your fork of https://github.com/excalidraw/cli
-# Current user's fork: git@github.com:s24par/excalidraw-cli.git
-# Prefer the SSH form when HTTPS authentication is unavailable:
-EXCALIDRAW_FORK_REPO: git@github.com:<your-account>/excalidraw-cli.git
-# EXCALIDRAW_FORK_REPO: https://github.com/<your-account>/excalidraw-cli.git
+# Data home holding the install; defaults to $HOME/.local/share.
+# XDG_DATA_HOME: /home/<user>/.local/share
 
-# Optional (defaults shown)
-EXCALIDRAW_FORK_BRANCH: master
-# The pushed remote only has master; the local working branch can differ.
-# EXCALIDRAW_FORK_DIR: /home/<user>/.cache/hermes/excalidraw-cli-fork
+# Optional: non-default font registry. The wrapper defaults
+# EXCALIDRAW_FONT_REGISTRY to <data home>/excalidraw-cli/fonts/registry.json
+# and fingerprint-checks it against the installed renderer build.
+# Setting this to any other registry makes --custom-font fail that check.
+# EXCALIDRAW_FONT_REGISTRY: /path/to/registry.json
+
+# Optional: browser binary for rendering / verify-font-load.mjs.
 # CHROME_PATH: /usr/bin/google-chrome
-
-# The skill sets this automatically from its own assets/fonts/registry.json.
-# EXCALIDRAW_FONT_REGISTRY: /path/to/skills/creative/excalidraw-custom-font-render/assets/fonts/registry.json

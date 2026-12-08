@@ -2,7 +2,7 @@
 
 ## Registry as the single source of truth
 
-`assets/fonts/registry.json` declares every registered family. The build script reads the path in `EXCALIDRAW_FONT_REGISTRY`; with no registry set it produces the upstream bundle unchanged. The CLI reads the same registry to validate `--custom-font Family=/path/to/font.woff2`.
+The user-level registry at `${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/registry.json` declares every registered family. The build script reads the path in `EXCALIDRAW_FONT_REGISTRY`; with no registry set it produces the upstream bundle unchanged. The CLI reads the same registry to validate `--custom-font Family=/path/to/font.woff2`. Registration is user-side via the repo's `add-font.sh`, which appends the entry, rebuilds the renderer with it baked in, and updates the build fingerprint the `excalidraw-cli` wrapper checks. Never edit the registry by hand — it would desynchronize from the fingerprint.
 
 Each entry:
 
@@ -17,7 +17,7 @@ Each entry:
 }
 ```
 
-- `name` must be a CSS identifier: start with a letter or `_`, then letters, digits, `_` or `-`. A name starting with a digit (for example `851tegakizatsu`) makes `document.fonts.load()` reject the generated shorthand, so the renderer silently falls back. Use an alias for such names.
+- `name` must be a CSS identifier: start with a letter or `_`, then letters, digits, `_` or `-`. A name starting with a digit (for example `851tegakizatsu`) makes `document.fonts.load()` reject the generated shorthand, so the renderer silently falls back. Register such fonts under a letter-leading name (the current example is `Font851tegakizatsu`); an alias alone does not fix the generated shorthand.
 - `familyId` must be unique and >= 11. Upstream uses 1-10; 100 (CJK fallback), 998 (sans-serif), 999 (monospace) and 1000 (emoji) are reserved. `999` is a sentinel: unknown numeric IDs fall back to `Segoe UI Emoji`.
 - `metrics` come from the converted font (`fontTools`: `head.unitsPerEm`, `hhea.ascender`, `hhea.descender`); choose `lineHeight` deliberately.
 
@@ -42,33 +42,36 @@ The prebuilt `@excalidraw/utils` bundle does not export its font registry, so ru
 
 The build bundles `src/` into `dist/`; `src/*.js` files do not exist. For a unit-testable helper, add it as a second esbuild entry and import `../dist/<helper>.js`; add `@ts-expect-error` for generated JS with no declarations. Keep tests independent of this skill's filesystem: create a temporary registry and a dummy `.woff2` path in the test. Health gates in order: build without registry, build with registry, typecheck, targeted test, full suite.
 
-## Fork acquisition
+## User-side installation
 
-Never hardcode a local checkout path. The skill exports these variables inline, then `scripts/setup-fork.sh` clones `EXCALIDRAW_FORK_REPO` (the user's fork of `excalidraw/cli`), checks out `EXCALIDRAW_FORK_BRANCH`, installs dependencies and builds with `EXCALIDRAW_FONT_REGISTRY`. `EXCALIDRAW_FORK_DIR` is an explicit override, not a default assumption. If the user has no fork remote yet, stop and ask for the URL. Verify the branch with `git ls-remote --heads <repo>` before defaulting it; use a branch that actually exists remotely.
-
-Smoke-test the handoff before declaring it done: run `setup-fork.sh` into a fresh scratch `EXCALIDRAW_FORK_DIR`, confirm the generated bundle contains the registry family ID, render a known scene and compare its PNG SHA-256 with the working checkout, then delete the scratch clone. This catches remote-branch and build-registry mistakes before a new session repeats them.
+Installation is the user's job, from their `s24par/excalidraw-cli` checkout: `./install.sh` builds the fork and installs the `excalidraw-cli` wrapper into `~/.local/bin` plus the app under `${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/app`; `./add-font.sh` then registers fonts into the user-level registry and rebuilds the renderer. The agent never clones or builds: it verifies `command -v excalidraw-cli`, confirms `--custom-font` appears in `excalidraw-cli render --help` (fork-build proof), and checks the registry file exists. Anything missing means stop and name the exact user-side step. `install.sh` refuses to overwrite an existing install, so reinstalling means the user removes the old app and wrapper first.
 
 ## Scene quality gate
 
-Before rendering, run `python3 <skill>/scripts/validate-scene.py scene.excalidraw --strict`. Errors block the render: negative dimensions, arrow endpoints outside the scene bounds, free text outside the scene. Warnings (failures under `--strict`) flag arrows whose endpoints do not land near any element and free text overlapping a small box; tall text fully inside a box is treated as intentional box content. Large background zones are excluded from overlap checks.
+Before rendering, run `python3 <skill>/scripts/validate-scene.py scene.excalidraw --strict` (skeleton elements are detected, skipped, and counted; the browser `check` covers them). Errors block the render: negative dimensions, arrow endpoints outside the scene bounds, free text outside the scene. Warnings (failures under `--strict`) flag arrows whose endpoints do not land near any element and free text overlapping a small box; tall text fully inside a box is treated as intentional box content. Large background zones are excluded from overlap checks.
 
 This gate exists because a technically successful render can still be a bad diagram: normalizing a negative `dx` with `abs()` without preserving the endpoint sign reverses the arrow, and arrow labels placed from stale coordinates land on top of box text. Fix the scene, not the renderer, when this gate fires.
 
 ## Offline verification recipe
 
 ```sh
-export FORK_DIR=<path printed by setup-fork.sh>
-export EXCALIDRAW_FONT_REGISTRY=<skill>/assets/fonts/registry.json
+export FORK_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/app"   # installed app, for the probe only
 export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9
 export EXCALIDRAW_FONTS_URL=none EXCALIDRAW_NO_UPDATE_NOTIFIER=1
-node "$FORK_DIR/dist/main.js" render fixture.excalidraw --out base.png --scale 2
-node "$FORK_DIR/dist/main.js" render fixture.excalidraw --out custom.png --scale 2 \
+# Do not export EXCALIDRAW_FONT_REGISTRY: the excalidraw-cli wrapper defaults it to the
+# user registry and fingerprint-checks it against the installed renderer build.
+excalidraw-cli render fixture.excalidraw --out base.png --scale 2
+excalidraw-cli render fixture.excalidraw --out custom.png --scale 2 \
   --custom-font Handwriting=/path/to/handwriting.woff2
-node "$FORK_DIR/dist/main.js" render fixture.excalidraw --out custom.svg --scale 2 \
+excalidraw-cli render fixture.excalidraw --out custom.svg --scale 2 \
   --custom-font Handwriting=/path/to/handwriting.woff2
 sha256sum base.png custom.png
 grep -o 'font-family: Handwriting' custom.svg
-node <skill>/scripts/verify-font-load.mjs /path/to/handwriting.woff2 Handwriting 11 fixture.excalidraw
+# If the fixture contains element skeletons, convert it through the CLI first
+# (the probe needs full elements; it exits with a skeleton-fixture error otherwise):
+excalidraw-cli render fixture.excalidraw --format excalidraw --out fixture-converted.excalidraw \
+  --custom-font Handwriting=/path/to/handwriting.woff2
+node <skill>/scripts/verify-font-load.mjs /path/to/handwriting.woff2 Handwriting 11 fixture-converted.excalidraw
 ```
 
 Require PNG hashes to differ, the SVG to contain a data-URI `@font-face` for the family, **and** the probe to report `statuses: ["loaded"]` with a request for `/custom-fonts/Handwriting.woff2`. A hash change alone can come from metrics or line-height, and an SVG payload can be emitted from the registry without the face ever loading. Include Japanese, Latin, symbols, and one unsupported character in the fixture.
@@ -77,7 +80,7 @@ Require PNG hashes to differ, the SVG to contain a data-URI `@font-face` for the
 
 ```sh
 uv venv .venv && uv pip install fonttools brotli
-.venv/bin/python scripts/convert-font.py SOURCE.ttf assets/fonts/<name>.woff2
+.venv/bin/python scripts/convert-font.py SOURCE.ttf /path/to/<name>.woff2
 ```
 
-Reopen the WOFF2 to confirm family name and glyph count, then record both source and output SHA-256 in a per-font notice file. Bundle only the WOFF2 plus its provenance and licence notice.
+Reopen the WOFF2 to confirm family name and glyph count, then record both source and output SHA-256 in a per-font notice file. Registration is user-side: the user passes the WOFF2 (or the TTF/OTF source, which `add-font.sh` converts with this script) plus the notice to `./add-font.sh`, which lands both in the user fonts directory. Register only the WOFF2 plus its provenance and licence notice, never the source TTF.
