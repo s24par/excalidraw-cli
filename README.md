@@ -17,6 +17,27 @@
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/npm/l/@excalidraw/cli"></a>
 </p>
 
+<!-- fork-notice:start — fork-specific section; keep this block as-is when merging upstream -->
+
+> [!IMPORTANT]
+> This is a fork of [excalidraw/cli](https://github.com/excalidraw/cli). Everything below the divider is the original upstream README; this block documents what the fork adds.
+
+## 🔀 What this fork adds
+
+- 🔤 **Custom font replacement**: swap the font used for **all text** in local rendering — `render`, `mermaid`, `diagram` and `check` — with any WOFF2 font of your choice, such as a CJK font.
+
+  ```bash
+  excalidraw render drawing.excalidraw --custom-font "MyFont=/path/to/font.woff2" --out drawing.png
+  ```
+
+  Upstream only falls back to a fixed CJK font (Xiaolai) for missing glyphs; this fork lets you pick the font the whole drawing is rendered with. Fonts are registered at build time with `EXCALIDRAW_FONT_REGISTRY`, and the same registry file is needed at run time. See [Custom fonts](docs/rendering.md#custom-fonts) for setup.
+
+Everything else — commands, options and behavior — follows upstream, which this fork tracks regularly.
+
+<!-- fork-notice:end -->
+
+---
+
 Render Excalidraw drawings and Mermaid diagrams from your terminal, free and without an account. Log in to [Excalidraw+](https://plus.excalidraw.com) to manage your workspace too.
 
 ## Features

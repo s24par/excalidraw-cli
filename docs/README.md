@@ -1,5 +1,12 @@
 # Excalidraw CLI
 
+<!-- fork-notice:start — fork-specific section; keep this block as-is when merging upstream -->
+
+> [!IMPORTANT]
+> This is a fork of [excalidraw/cli](https://github.com/excalidraw/cli) that adds **custom font replacement** for local rendering: swap the font used for all text in `render`, `mermaid`, `diagram` and `check` with any WOFF2 font, such as a CJK font. See [Custom fonts](rendering.md#custom-fonts). The rest of these docs follow upstream.
+
+<!-- fork-notice:end -->
+
 Render Excalidraw drawings and Mermaid diagrams from your terminal, free and without an account. Log in to [Excalidraw+](https://plus.excalidraw.com) to manage your workspace too.
 
 ## Install
