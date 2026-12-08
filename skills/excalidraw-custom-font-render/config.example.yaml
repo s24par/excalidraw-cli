@@ -1,0 +1,17 @@
+# Copy these values into the environment before running scripts/setup-fork.sh.
+# The skill never hardcodes a machine-local checkout path.
+
+# Required: your fork of https://github.com/excalidraw/cli
+# Current user's fork: git@github.com:s24par/excalidraw-cli.git
+# Prefer the SSH form when HTTPS authentication is unavailable:
+EXCALIDRAW_FORK_REPO: git@github.com:<your-account>/excalidraw-cli.git
+# EXCALIDRAW_FORK_REPO: https://github.com/<your-account>/excalidraw-cli.git
+
+# Optional (defaults shown)
+EXCALIDRAW_FORK_BRANCH: master
+# The pushed remote only has master; the local working branch can differ.
+# EXCALIDRAW_FORK_DIR: /home/<user>/.cache/hermes/excalidraw-cli-fork
+# CHROME_PATH: /usr/bin/google-chrome
+
+# The skill sets this automatically from its own assets/fonts/registry.json.
+# EXCALIDRAW_FONT_REGISTRY: /path/to/skills/creative/excalidraw-custom-font-render/assets/fonts/registry.json

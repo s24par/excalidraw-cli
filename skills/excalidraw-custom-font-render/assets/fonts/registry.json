@@ -1,0 +1,12 @@
+{
+  "families": [
+    {
+      "name": "Tegaki851",
+      "aliases": ["851tegakizatsu"],
+      "familyId": 11,
+      "metrics": { "unitsPerEm": 1024, "ascender": 880, "descender": -144, "lineHeight": 1 },
+      "file": "851tegakizatsu_normal_0883.woff2",
+      "notice": "Tegaki851.source.md"
+    }
+  ]
+}

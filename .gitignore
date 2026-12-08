@@ -2,3 +2,6 @@ dist
 node_modules
 .pnpm-store
 *.tgz
+__pycache__/
+*.py[cod]
+.venv/
