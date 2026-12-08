@@ -2,12 +2,13 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./add-font.sh --source FONT --name NAME --family-id ID --line-height NUMBER --notice FILE"
+  echo "Usage: ./add-font.sh --source FONT --notice FILE [--name NAME] [--family-id ID] [--line-height NUMBER]"
+  echo "Without --name, an interactive terminal prompts for a suggested name."
 }
 SOURCE=""
 NAME=""
 FAMILY_ID=""
-LINE_HEIGHT=""
+LINE_HEIGHT="1.25"
 NOTICE=""
 while (( $# )); do
   case "$1" in
@@ -29,12 +30,12 @@ while (( $# )); do
     *) usage >&2; exit 2 ;;
   esac
 done
-if [[ -z "$SOURCE" || -z "$NAME" || -z "$FAMILY_ID" || -z "$LINE_HEIGHT" || -z "$NOTICE" ]]; then
+if [[ -z "$SOURCE" || -z "$NOTICE" ]]; then
   usage >&2
   exit 2
 fi
-if [[ ! "$NAME" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
-  echo "Font name must be a CSS identifier starting with a letter or underscore: $NAME" >&2
+if [[ -z "$NAME" && ! -t 0 ]]; then
+  echo "Pass --name when running without an interactive terminal." >&2
   exit 2
 fi
 if [[ ! -f "$SOURCE" || ! -r "$SOURCE" || ! -f "$NOTICE" || ! -r "$NOTICE" ]]; then
@@ -109,27 +110,16 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p -- "$FONT_DIR"
-if [[ -e "$FONT_DIR/$NAME.woff2" || -L "$FONT_DIR/$NAME.woff2" ||
-      -e "$FONT_DIR/$NAME.source.md" || -L "$FONT_DIR/$NAME.source.md" ]]; then
-  echo "Font or notice already exists for $NAME; refusing to overwrite." >&2
-  exit 1
-fi
 WORK="$(mktemp -d "$FONT_DIR/.add-font.XXXXXXXX")"
 
-if [[ "${SOURCE,,}" == *.woff2 ]]; then
-  cp -- "$SOURCE" "$WORK/$NAME.woff2"
-else
-  "$PYTHON" "$APP_DIR/skills/excalidraw-custom-font-render/scripts/convert-font.py" \
-    "$SOURCE" "$WORK/$NAME.woff2"
-fi
-cp -- "$NOTICE" "$WORK/$NAME.source.md"
-"$PYTHON" - "$WORK/$NAME.woff2" "$WORK/metrics.json" <<'PY'
+"$PYTHON" - "$SOURCE" "$WORK/metrics.json" <<'PY'
 import json
 import sys
 from fontTools.ttLib import TTFont
 
 with TTFont(sys.argv[1]) as font:
     metrics = {
+        "family": font["name"].getDebugName(1) or "",
         "unitsPerEm": font["head"].unitsPerEm,
         "ascender": font["hhea"].ascender,
         "descender": font["hhea"].descender,
@@ -137,6 +127,56 @@ with TTFont(sys.argv[1]) as font:
 with open(sys.argv[2], "w", encoding="utf-8") as output:
     json.dump(metrics, output)
 PY
+
+node --input-type=module - "$REGISTRY" "$WORK/metrics.json" "$WORK" "$FONT_DIR" <<'NODE'
+import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const [registryPath, metricsPath, work, fontDir] = process.argv.slice(2);
+const registry = existsSync(registryPath) ? JSON.parse(readFileSync(registryPath, "utf8")) : { families: [] };
+if (!registry || !Array.isArray(registry.families)) throw new Error("Font registry must contain a families array");
+const family = JSON.parse(readFileSync(metricsPath, "utf8")).family || "";
+let base = family.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^A-Za-z0-9_-]+/g, "").replace(/^[-_]+/, "");
+if (!base || /^[0-9]/.test(base)) base = `Font${base}`;
+const names = new Set(registry.families.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]));
+function pathExists(path) {
+  try { lstatSync(path); return true; } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+let name = base;
+for (let suffix = 2; names.has(name) || pathExists(join(fontDir, `${name}.woff2`)) || pathExists(join(fontDir, `${name}.source.md`)); suffix++) {
+  name = `${base}${suffix}`;
+}
+const ids = new Set([100, 998, 999, 1000, ...registry.families.map((entry) => entry.familyId)]);
+let id = 11;
+while (ids.has(id)) id++;
+writeFileSync(join(work, "proposed-name"), name);
+writeFileSync(join(work, "proposed-id"), String(id));
+writeFileSync(join(work, "family"), family);
+NODE
+
+if [[ -z "$NAME" ]]; then
+  PROPOSED_NAME="$(<"$WORK/proposed-name")"
+  FONT_FAMILY="$(<"$WORK/family")"
+  printf 'Font family: %s\n' "${FONT_FAMILY:-(unknown)}"
+  if ! read -r -p "Font name [$PROPOSED_NAME]: " NAME; then
+    echo "Font registration cancelled." >&2
+    exit 1
+  fi
+  NAME="${NAME:-$PROPOSED_NAME}"
+fi
+if [[ ! "$NAME" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+  echo "Font name must be a CSS identifier starting with a letter or underscore: $NAME" >&2
+  exit 2
+fi
+FAMILY_ID="${FAMILY_ID:-$(<"$WORK/proposed-id")}"
+if [[ -e "$FONT_DIR/$NAME.woff2" || -L "$FONT_DIR/$NAME.woff2" ||
+      -e "$FONT_DIR/$NAME.source.md" || -L "$FONT_DIR/$NAME.source.md" ]]; then
+  echo "Font or notice already exists for $NAME; refusing to overwrite." >&2
+  exit 1
+fi
 
 node --input-type=module - "$REGISTRY" "$WORK/registry.json" "$WORK/metrics.json" "$NAME" "$FAMILY_ID" "$LINE_HEIGHT" <<'NODE'
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -152,10 +192,28 @@ if (!registry || !Array.isArray(registry.families)) throw new Error("Font regist
 if (registry.families.some((family) => family.name === name || family.aliases?.includes(name) || family.familyId === id)) {
   throw new Error(`Font name or family ID already registered: ${name} / ${id}`);
 }
-const metrics = JSON.parse(readFileSync(metricsPath, "utf8"));
+const { family, ...metrics } = JSON.parse(readFileSync(metricsPath, "utf8"));
 registry.families.push({ name, familyId: id, metrics: { ...metrics, lineHeight }, file: `${name}.woff2`, notice: `${name}.source.md` });
 writeFileSync(outputPath, `${JSON.stringify(registry, null, 2)}\n`);
 NODE
+
+if [[ -t 0 ]]; then
+  printf 'Name: %s\nFamily ID: %s\nLine height: %s\nRegistry: %s\nFont: %s\nNotice: %s\n' \
+    "$NAME" "$FAMILY_ID" "$LINE_HEIGHT" "$REGISTRY" "$FONT_DIR/$NAME.woff2" "$NOTICE"
+  if ! read -r -p "Register this font and rebuild the renderer? [y/N]: " CONFIRM ||
+    [[ ! "$CONFIRM" =~ ^[Yy]([Ee][Ss])?$ ]]; then
+    echo "Font registration cancelled." >&2
+    exit 1
+  fi
+fi
+
+if [[ "${SOURCE,,}" == *.woff2 ]]; then
+  cp -- "$SOURCE" "$WORK/$NAME.woff2"
+else
+  "$PYTHON" "$APP_DIR/skills/excalidraw-custom-font-render/scripts/convert-font.py" \
+    "$SOURCE" "$WORK/$NAME.woff2"
+fi
+cp -- "$NOTICE" "$WORK/$NAME.source.md"
 
 mkdir -p -- "$WORK/build/scripts" "$WORK/build/dist"
 cp -- "$APP_DIR/scripts/build-renderer.mjs" "$APP_DIR/scripts/embedded-fonts.mjs" \

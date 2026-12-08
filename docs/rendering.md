@@ -76,8 +76,8 @@ The installer refuses to overwrite an existing application or launcher. It does 
 To register a font, first obtain it and its licence information yourself, then run:
 
 ```bash
-bash add-font.sh --source /path/to/font.ttf --name MyFont --family-id 11 \
-  --line-height 1.2 --notice /path/to/font-licence.txt
+bash add-font.sh --source /path/to/font.ttf --notice /path/to/font-licence.txt
+# Accept or change the suggested font name; review the registration before confirming.
 excalidraw-cli render drawing.excalidraw \
   --custom-font "MyFont=${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/MyFont.woff2" \
   --out drawing.png
@@ -86,7 +86,11 @@ excalidraw-cli render drawing.excalidraw \
 The source may be TTF, OTF or WOFF2. Registration needs Python with `fontTools` and `brotli`;
 set `EXCALIDRAW_PYTHON` to that interpreter if it is not `python3`. The script stores the WOFF2,
 notice and registry in `${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts`, then rebuilds
-the renderer. Choose the line height for the font. Existing files, names and IDs are not overwritten.
+the renderer. It suggests a name from the font's internal family, chooses an unused family ID, and
+defaults to line height 1.25; check whether the line height fits your font. Use `--name`, `--family-id`
+or `--line-height` to override these values. In an interactive terminal, confirm the registration
+before it proceeds. For non-interactive use, `--name` is required and confirmation is skipped.
+Existing files, names and IDs are not overwritten.
 Rendering still requires the explicit `Family=/path/to/font.woff2` argument.
 
 The launcher sets `EXCALIDRAW_FONT_REGISTRY` to the XDG registry unless already set. To use a

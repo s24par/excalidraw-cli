@@ -113,7 +113,12 @@ if ! mv -- "$WORK/excalidraw-cli" "$WRAPPER"; then
   rm -rf -- "$APP_DIR"
   exit 1
 fi
-printf 'Installed: %s\nRegistry: %s\n' "$WRAPPER" "$REGISTRY"
+printf 'Installed: %s\n' "$WRAPPER"
+if [[ -f "$REGISTRY" ]]; then
+  printf 'Registry: %s\n' "$REGISTRY"
+else
+  printf 'Default registry (not created): %s\n' "$REGISTRY"
+fi
 if [[ -n "${EXCALIDRAW_FONT_REGISTRY:-}" ]]; then
   echo "Set EXCALIDRAW_FONT_REGISTRY to this registry when running excalidraw-cli."
 fi
