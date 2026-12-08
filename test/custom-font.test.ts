@@ -36,4 +36,8 @@ test("custom font mapping rejects unknown families and non-WOFF2 files", async (
   await writeFile(ttf, "dummy");
   assert.throws(() => parseCustomFonts(["Other=font.woff2"], registry), /Unsupported custom font/);
   assert.throws(() => parseCustomFonts([`Handwriting=${ttf}`], registry), /must be WOFF2/);
+  assert.throws(
+    () => parseCustomFonts(["Handwriting=first.woff2", "Handwriting=second.woff2"], registry),
+    /accepts one family per render/,
+  );
 });

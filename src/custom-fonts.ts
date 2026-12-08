@@ -61,14 +61,15 @@ export function loadFontRegistry(): FontRegistry {
 
 export type CustomFont = { name: string; file: string; format: "woff2" };
 
-/**
- * Parse `Family=/path/to/font.woff2` entries against the build-time registry.
- * Multiple entries may be comma-separated or passed as repeated --custom-font options.
- */
+/** Parse one `Family=/path/to/font.woff2` selection against the build-time registry. */
 export function parseCustomFonts(entries: string[] | undefined, registry?: FontRegistry): CustomFont[] {
   if (!entries?.length) return [];
   const families = registry?.families ?? [];
-  return entries.flatMap((entry) => entry.split(",")).map((entry) => {
+  const mappings = entries.flatMap((entry) => entry.split(","));
+  if (mappings.length > 1) {
+    throw new Error("--custom-font accepts one family per render; all scene text uses that family.");
+  }
+  return mappings.map((entry) => {
     const separator = entry.indexOf("=");
     if (separator <= 0) {
       throw new Error(`Invalid custom font: ${entry}; use Family=/path/to/font.woff2`);

@@ -11,6 +11,8 @@ excalidraw scenes render <sceneId> --frame-id <frameId> --out frame.png
 
 The format follows the `--out` extension, `.png` or `.svg`, or `--format`. SVGs embed the fonts their text uses, cut down to the characters it needs, so they look the same wherever they're opened.
 
+The file can describe elements as skeletons, as the Excalidraw+ MCP takes them: shapes with a `label`, arrows that name the shapes they connect. They're converted first; see [Element skeletons](scene-content.md#element-skeletons). `render` with an `.excalidraw` or `.json` `--out` (or `--format excalidraw`) writes the converted scene instead of an image.
+
 `--all-frames` renders each frame to its own file, for example a deck's slides. Files are numbered in presentation order and named after their frames, and the command prints them as JSON:
 
 ```bash
@@ -30,7 +32,7 @@ Rendering uses a browser that's already installed: Chrome, Edge or Chromium, or 
 | Option | Default | Notes |
 | --- | --- | --- |
 | `--out <file>` | required | File path, or `-` for stdout. A directory with `--all-frames`. |
-| `--format <png\|svg>` | `--out` extension, else `png` | |
+| `--format <png\|svg\|excalidraw>` | `--out` extension, else `png` | `excalidraw` writes the scene with its skeletons converted; `render` only. |
 | `--frame-id <id>` | | Render just this frame. |
 | `--all-frames` | off | Render each frame to its own file in the `--out` directory. |
 | `--scale <n>` | `1` | Resolution multiplier, up to 16. |
@@ -59,3 +61,38 @@ npm pack @excalidraw/excalidraw@0.18.1 --registry https://registry.npmmirror.com
 tar -xzf excalidraw-excalidraw-0.18.1.tgz
 export EXCALIDRAW_FONTS_URL=~/excalidraw-fonts/package/dist/prod
 ```
+
+## Custom fonts
+
+Register a WOFF2 family when building the CLI, then select it for a render. The selected family is applied to every text element in the scene, including text created from element skeletons, Mermaid diagrams and diagram specs.
+
+Set `EXCALIDRAW_FONT_REGISTRY` to the same JSON file when building and running the CLI. Each family needs a CSS identifier, an Excalidraw font ID of 11 or higher, metrics, and a WOFF2 file name:
+
+```json
+{
+  "families": [
+    {
+      "name": "NotoSansJP",
+      "aliases": ["Noto Sans JP"],
+      "familyId": 11,
+      "metrics": {
+        "unitsPerEm": 1000,
+        "ascender": 880,
+        "descender": -120,
+        "lineHeight": 1.2
+      },
+      "file": "NotoSansJP.woff2"
+    }
+  ]
+}
+```
+
+```bash
+export EXCALIDRAW_FONT_REGISTRY="$HOME/fonts/registry.json"
+pnpm run build
+excalidraw render drawing.excalidraw \
+  --custom-font "NotoSansJP=$HOME/fonts/NotoSansJP.woff2" \
+  --out drawing.png
+```
+
+The registry makes the family available to the renderer; `--custom-font` supplies the WOFF2 file used for that run. One family can be selected per render. The font file can be local, so custom-font rendering does not need to download it. `--fonts-url` remains separate: it controls Excalidraw's bundled CJK fallback fonts.
