@@ -66,6 +66,38 @@ export EXCALIDRAW_FONTS_URL=~/excalidraw-fonts/package/dist/prod
 
 Register a WOFF2 family when building the CLI, then select it for a render. The selected family is applied to every text element in the scene, including text created from element skeletons, Mermaid diagrams and diagram specs.
 
+### User-local installation
+
+From this fork's checkout, run `bash install.sh`. It builds the checkout once and installs it under
+`${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/app`, with an `excalidraw-cli` launcher in
+`$HOME/.local/bin`. Node.js 22+ and pnpm are required; add `$HOME/.local/bin` to your `PATH` if needed.
+The installer refuses to overwrite an existing application or launcher. It does not download fonts.
+
+To register a font, first obtain it and its licence information yourself, then run:
+
+```bash
+bash add-font.sh --source /path/to/font.ttf --name MyFont --family-id 11 \
+  --line-height 1.2 --notice /path/to/font-licence.txt
+excalidraw-cli render drawing.excalidraw \
+  --custom-font "MyFont=${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts/MyFont.woff2" \
+  --out drawing.png
+```
+
+The source may be TTF, OTF or WOFF2. Registration needs Python with `fontTools` and `brotli`;
+set `EXCALIDRAW_PYTHON` to that interpreter if it is not `python3`. The script stores the WOFF2,
+notice and registry in `${XDG_DATA_HOME:-$HOME/.local/share}/excalidraw-cli/fonts`, then rebuilds
+the renderer. Choose the line height for the font. Existing files, names and IDs are not overwritten.
+Rendering still requires the explicit `Family=/path/to/font.woff2` argument.
+
+The launcher sets `EXCALIDRAW_FONT_REGISTRY` to the XDG registry unless already set. To use a
+different absolute registry path, set it for installation, font registration **and** rendering.
+In that case, registered fonts and notices are stored alongside that registry. Use the same
+`XDG_DATA_HOME` at install and run time. A registry edited outside `add-font.sh` requires a
+renderer rebuild; the launcher rejects `--custom-font` if the registry differs from the renderer's build.
+An absent registry is fine when rendering without a custom font.
+
+### Manual build
+
 Set `EXCALIDRAW_FONT_REGISTRY` to the same JSON file when building and running the CLI. Each family needs a CSS identifier, an Excalidraw font ID of 11 or higher, metrics, and a WOFF2 file name:
 
 ```json
